@@ -1,0 +1,19 @@
+{
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.compile.nullAnalysis.mode": "disabled",
+    "java.import.gradle.arguments": [
+        "--no-configuration-cache"
+    ],
+    "java.import.gradle.java.home": "/usr/lib/jvm/java-21-temurin-jdk",
+    "java.jdt.ls.java.home": "/usr/lib/jvm/java-21-temurin-jdk/",
+    "java.configuration.runtimes": [],
+    "[java]": {
+        "editor.suggest.snippetsPreventQuickSuggestions": false
+    },
+    "debug.autoExpandLazyVariables": "on",
+    "java.debug.settings.showQualifiedNames": false,
+    "cSpell.enabledFileTypes": {
+        "json": true,
+        "*": false
+    }
+}
