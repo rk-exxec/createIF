@@ -14,8 +14,10 @@
 
 ## 1.1.0
 
-- Added toggleable direct-fluid filtering for fluids added from recipe viewers.
-- Fixed fluid filtering and added filtering mode controls.
++ toggle-able support for raw fluid filtering
++ translations: italian (@BigBarza), spanish (@Danymike), german (me)
+* fixed liquid filtering
+* redid internal structure for hopefully faster port to 1.21.1 of any features
 
 ## 1.0.4
 
