@@ -22,6 +22,7 @@ package com.rk_exxec.creatif.mixins;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -31,15 +32,19 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.rk_exxec.creatif.CreatIF;
 import com.rk_exxec.creatif.filter.IngredientFilterItemStack;
-import com.rk_exxec.creatif.interfaces.IFilteringBehaviourMixin;
-import com.rk_exxec.creatif.util.IngredientFilterRecipeCheck;
+import com.rk_exxec.creatif.util.IngredientStackCheck;
 import com.rk_exxec.creatif.util.RecipeCachedType;
+import com.rk_exxec.creatif.gui.IngredientStack;
+import com.rk_exxec.creatif.interfaces.IBasinBlockEntityMixin;
+import com.rk_exxec.creatif.interfaces.IFilteringBehaviourMixin;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinOperatingBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
+import com.simibubi.create.foundation.fluid.FluidIngredient;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.Item;
@@ -54,6 +59,12 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.items.IItemHandler;
 
+/**
+ * 
+ * BasinOperatingBlockEntity
+ * 
+ * where the magic happens
+ */
 @Mixin(BasinOperatingBlockEntity.class)
 public class BasinOperatingBlockEntityMixin {
     @Shadow(remap = false)
@@ -98,53 +109,66 @@ public class BasinOperatingBlockEntityMixin {
 
         if (!inputFilter.testIngredients(level, inputItems, inputFluids))
             return new ArrayList<>();
-        return original.call();
-    }
-
-    @ModifyReturnValue(remap = false, method = "matchBasinRecipe", at = @At("TAIL"))
-    public boolean validateSelectedRecipe(boolean original, @Local Recipe<?> recipe) {
-        if (!original)
-            return false;
-
-        Optional<BasinBlockEntity> basinOptional = getBasin();
-        if (basinOptional.isEmpty())
-            return original;
-
-        FilteringBehaviour filterBehaviour = basinOptional.get().getFilter();
-        if (filterBehaviour == null)
-            return original;
-
-        FilterItemStack filterStack = ((IFilteringBehaviourMixin) (Object) filterBehaviour).getFilterStack();
-        if (!(filterStack instanceof IngredientFilterItemStack filter))
-            return original;
-
-        RecipeCachedType cachedType = filter.cachedValue(recipe);
-        if (cachedType == RecipeCachedType.VALID)
-            return true;
-        if (cachedType == RecipeCachedType.INVALID)
-            return false;
-
-        List<Ingredient> recipeItems = recipe.getIngredients().stream().distinct().toList();
-        List<SizedFluidIngredient> recipeFluids = recipe instanceof BasinRecipe basinRecipe
-            ? basinRecipe.getFluidIngredients().stream().distinct().toList()
-            : List.of();
-        List<FilterItemStack> filterItems = filter.getUniqueFilterItems();
-
-        boolean matches;
-        if (filterItems.isEmpty()) {
-            matches = true;
-        } else if (!filter.matchAny && filterItems.size() > recipeItems.size() + recipeFluids.size()) {
-            matches = false;
-        } else {
-            var ingredientCheck = new IngredientFilterRecipeCheck(
-                basinOptional.get().getLevel(), recipeItems, recipeFluids,
-                filter.item().getOrDefault(com.rk_exxec.creatif.util.MyDataComponents.FILTER_RAW_FLUID, true));
-            matches = filter.matchAny
-                ? filterItems.stream().anyMatch(ingredientCheck)
-                : filterItems.stream().allMatch(ingredientCheck);
+        else{
+            return original.call();
         }
-
-        filter.rememberRecipe(recipe, matches ? RecipeCachedType.VALID : RecipeCachedType.INVALID);
-        return matches;
+           // after this function returns, the output match is done with the builtin functionality
     }
+
+    //validate recipe ingredient count for matchAll type filtering
+    @ModifyReturnValue(remap=false, method = "matchBasinRecipe", at = @At("TAIL"))
+    public boolean validateSelectedRecipe(boolean original, @Local Recipe<?> recipe){
+		BasinBlockEntity basin = getBasin().get();
+
+        FilteringBehaviour filterBeh = basin.getFilter();
+        FilterItemStack filterStack = ((IFilteringBehaviourMixin) (Object) filterBeh).getFilterStack();
+
+        if(original && filterStack instanceof IngredientFilterItemStack filter){
+            CreatIF.LOGGER.debug("Basin Has ingredient filter");
+            CreatIF.LOGGER.debug("Checking recipe: " + recipe.getId());
+            RecipeCachedType type = filter.cachedValue(recipe.getId());
+            switch (type) {
+                case VALID:
+                    CreatIF.LOGGER.debug("Recipe cached as valid");
+                    return true && original;
+                case INVALID:
+                    CreatIF.LOGGER.debug("Recipe cached as valid");
+                    return false;
+                default:
+                    CreatIF.LOGGER.debug("Recipe not cached");
+                    break;
+            }
+            boolean result;
+            List<Ingredient> uniqueRecipeItems = recipe.getIngredients().stream().distinct().toList();
+            List<FluidIngredient> uniqueRecipeFluids = null;// = new ArrayList<>();
+            long numFilterItems = filter.getUniqueFilterItems().count();
+            if(numFilterItems == 0) result = true;
+            else{
+                long numIngredients = recipe.getIngredients().stream().distinct().count();
+                if(recipe instanceof BasinRecipe bRecipe){
+                    numIngredients += bRecipe.getFluidIngredients().stream().distinct().count();
+                    uniqueRecipeFluids = bRecipe.getFluidIngredients().stream().distinct().toList();
+                }
+
+                // if filter specifies more items, recipe cannot be valid
+                if(!filter.matchAny && (numFilterItems > numIngredients)) result = false;
+                else{
+                    Stream<IngredientStack> filterItems = filter.getUniqueFilterItems().filter(t -> !t.isEmpty());
+                    var pred = new IngredientStackCheck(uniqueRecipeItems, uniqueRecipeFluids, filter.rawFluid);
+                    if(filter.matchAny) result = filterItems.parallel().anyMatch(pred);
+                    else result = filterItems.parallel().allMatch(pred);
+                }
+            }
+
+            filter.rememberRecipe(recipe.getId(), result?RecipeCachedType.VALID:RecipeCachedType.INVALID);
+            // ((IBasinBlockEntityMixin) (Object) basin).setFilterRecipeStatus(result);
+            CreatIF.LOGGER.debug("Recipe is" + (result?" ":" not ") + "valid");
+            return result && original;
+        }
+        else{
+            CreatIF.LOGGER.debug("Vanilla filtering");
+            return original;
+        }
+    }
+
 }

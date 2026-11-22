@@ -1,5 +1,5 @@
 /*=====================================================================
-CreatIF- Create: Ingredient Filter 
+CreatIF- Create: Ingredient Filter
 Adds a new filter type to select basin recipes based on input
 Copyright (C) 2026  rk-exxec
 
@@ -39,6 +39,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.TypedDataComponent;
@@ -59,7 +60,7 @@ public class IngredientFilterItem extends ListFilterItem {
 
 		ItemStackHandler filterItems = getFilterItemHandler(filter);
 		boolean blacklist = filter.getOrDefault(AllDataComponents.FILTER_ITEMS_BLACKLIST, false);
-
+        boolean rawFluid = (filter.getOrDefault(MyDataComponents.FILTER_RAW_FLUID, true);
 		boolean matchany =  filter.getOrDefault(MyDataComponents.FILTER_MATCH_ANY, false);
 
 		if(!getFilterOutputItem(filter).isEmpty())
@@ -67,10 +68,13 @@ public class IngredientFilterItem extends ListFilterItem {
 			list.add(outputLabel(filter));
 		}
 
-		list.add(matchingLabel(matchany));
-		if (filter.getOrDefault(MyDataComponents.FILTER_RAW_FLUID, true))
-			list.add(Component.translatable("gui.creatif.raw_fluid").withStyle(ChatFormatting.AQUA));
-			
+
+
+		var fluidSym = !rawFluid ? CreatIFLang.translate("gui","item_fluid").withStyle(ChatFormatting.GRAY)
+			: CreatIFLang.translate("gui","raw_fluid").withStyle(ChatFormatting.AQUA);
+
+		list.add(matchingLabel(matchany).append(" + ").append(fluidSym));
+
 		list.add((blacklist ? CreateLang.translateDirect("gui.filter.deny_list")
 			: CreateLang.translateDirect("gui.filter.allow_list")).withStyle(ChatFormatting.GOLD));
 		int count = 0;
@@ -98,7 +102,7 @@ public class IngredientFilterItem extends ListFilterItem {
 		return list;
 	}
 
-	public Component matchingLabel(boolean matchany){
+	public MutableComponent matchingLabel(boolean matchany){
 		return (matchany ? CreatIFLang.translate("gui","match_any").withStyle(ChatFormatting.GREEN)
 			: CreatIFLang.translate("gui","match_all").withStyle(ChatFormatting.RED));
 	}
@@ -114,7 +118,7 @@ public class IngredientFilterItem extends ListFilterItem {
 
 	@Override
 	public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
-		return com.rk_exxec.creatif.gui.IngredientFilterMenu.create(id, inv, player.getMainHandItem());
+		return IngredientFilterMenu.create(id, inv, player.getMainHandItem());
 	}
 
 	@Override
@@ -122,7 +126,7 @@ public class IngredientFilterItem extends ListFilterItem {
 		return new IngredientFilterItemStack(filter);
 	}
 
-	// @Override 
+	// @Override
 	// public ItemStackHandler getFilterItemHandler(ItemStack stack) {
 	// 	ItemStackHandler newInv = new ItemStackHandler(20);
 	// 	CompoundTag invNBT = stack.getOrCreateTagElement("Items");
@@ -131,7 +135,7 @@ public class IngredientFilterItem extends ListFilterItem {
 	// 	return newInv;
 	// }
 
-	@Override 
+	@Override
 	public ItemStackHandler getFilterItemHandler(ItemStack stack) {
 		ItemStackHandler newInv = new ItemStackHandler(20);
 		ItemContainerContents contents = stack.getOrDefault(AllDataComponents.FILTER_ITEMS, ItemContainerContents.EMPTY);
@@ -156,7 +160,7 @@ public class IngredientFilterItem extends ListFilterItem {
 	public ItemStack getFilterOutputItem(ItemStack itemStack) {
 		// if (itemStack.hasTag() && itemStack.getOrCreateTag().getBoolean("Blacklist"))
 		// 	return null;
-		
+
 		return getFilterOutputHandler(itemStack).getStackInSlot(0);
 	}
  
@@ -173,7 +177,7 @@ public class IngredientFilterItem extends ListFilterItem {
 
 		return ItemHelper.sameItem(filter, stack);
 	}
-	
+
 	public static boolean doPackagesHaveSameData(@NotNull ItemStack a, @NotNull ItemStack b) {
 		if (a.isEmpty())
 			return false;

@@ -6,11 +6,11 @@
 
 ## 1.1.2
 
-- Ingredient filters can stack to 64.
++ identical filter items can now stack, replicating default create behavior
 
 ## 1.1.1
 
-- Added direct drag-and-drop support from EMI and JEI.
++ fixed drag-drop from EMI/JEI (was broken since new backend didn't come with builtin support)
 
 ## 1.1.0
 

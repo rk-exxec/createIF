@@ -1,5 +1,5 @@
 /*=====================================================================
-CreatIF- Create: Ingredient Filter 
+CreatIF- Create: Ingredient Filter
 Adds a new filter type to select basin recipes based on input
 Copyright (C) 2026  rk-exxec
 
@@ -22,9 +22,14 @@ package com.rk_exxec.creatif.filter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Map;
 
 import com.rk_exxec.creatif.CreatIF;
+import com.rk_exxec.creatif.gui.IngredientStack;
+import com.rk_exxec.creatif.gui.IngredientStackHandler;
+import com.rk_exxec.creatif.util.RecipeCachedType;
+import com.simibubi.create.content.logistics.filter.FilterItem;
 import com.rk_exxec.creatif.util.MyDataComponents;
 import com.rk_exxec.creatif.util.RecipeCachedType;
 import com.rk_exxec.creatif.util.RawFluidIngredient;
@@ -32,6 +37,7 @@ import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -44,7 +50,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
  * 
  * IngredientFilterItemStack
  */
-public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemStack{ 
+public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemStack{
 
     public boolean matchAny;
     private final Map<Recipe<?>, RecipeCachedType> knownValidRecipes = new LinkedHashMap<>();
@@ -52,6 +58,9 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
     // contains output filter item as separate field
     public FilterItemStack containedOutputItem;
 
+
+
+    private LinkedHashMap<ResourceLocation,RecipeCachedType> knownValidRecipes;
 
 	public static IngredientFilterItemStack of(ItemStack filter) {
 		if (!filter.isComponentsPatchEmpty() && filter.getItem() instanceof IngredientFilterItem item) {
@@ -62,13 +71,25 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 		return new IngredientFilterItemStack(filter);
 	}
 
-
     public IngredientFilterItemStack(ItemStack filter) {
         super(filter);
         boolean hasFilterItems = filter.has(AllDataComponents.FILTER_ITEMS);
         ItemStackHandler output = ((IngredientFilterItem) filter.getItem()).getFilterOutputHandler(filter);
         containedOutputItem = FilterItemStack.of(output.getStackInSlot(0));
 
+        knownValidRecipes = new LinkedHashMap<>();
+
+        shouldRespectNBT = defaults ? false
+            : filter.getTag()
+            .getBoolean("RespectNBT");
+        isBlacklist = defaults ? false
+            : filter.getTag()
+            .getBoolean("Blacklist");
+        IngredientStackHandler output = ((IngredientFilterItem) filter.getItem()).getFilterOutputHandler(filter);
+        containedOutputItem = output.getIngredientStackInSlot(0);
+        rawFluid = defaults ? false
+            : filter.getTag()
+            .getBoolean("Raw Fluid");
         matchAny = hasFilterItems && filter.getOrDefault(MyDataComponents.FILTER_MATCH_ANY, false);
     }
 
@@ -81,23 +102,20 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 		return (IngredientFilterItem) super.item().getItem();
 	}
 
-    public List<FilterItemStack> getUniqueFilterItems() {
-        List<FilterItemStack> uniqueItems = new ArrayList<>();
-        for (FilterItemStack candidate : containedItems) {
-            boolean alreadyPresent = uniqueItems.stream()
-                .anyMatch(existing -> ItemStack.isSameItemSameComponents(existing.item(), candidate.item()));
-            if (!alreadyPresent)
-                uniqueItems.add(candidate);
-        }
-        return uniqueItems;
+    public Stream<IngredientStack> getUniqueFilterItems(){
+        return containedItems.stream().distinct();
     }
 
-    public RecipeCachedType cachedValue(Recipe<?> recipe) {
-        return knownValidRecipes.getOrDefault(recipe, RecipeCachedType.UNKNOWN);
+    public int getIngredientCount(){
+        return (int)getUniqueFilterItems().count();
     }
 
-    public void rememberRecipe(Recipe<?> recipe, RecipeCachedType type) {
-        knownValidRecipes.put(recipe, type);
+    public RecipeCachedType cachedValue(ResourceLocation rl){
+        return knownValidRecipes.getOrDefault(rl, RecipeCachedType.UNKNOWN);
+    }
+
+    public void rememberRecipe(ResourceLocation rl, RecipeCachedType type){
+        knownValidRecipes.put(rl, type);
     }
 
     public static boolean isRawFluidIngredient(FilterItemStack filterItemStack) {
@@ -108,7 +126,6 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
         RawFluidIngredient rawFluid = filterItemStack.item().get(MyDataComponents.RAW_FLUID_INGREDIENT);
         return rawFluid == null ? FluidStack.EMPTY : rawFluid.toFluidStack();
     }
-
 //#region custom filter functions
 
     /**
@@ -132,8 +149,6 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
                 CreatIF.LOGGER.debug("Item "+ stack + " matches");
             }
         }
-    
-
         for (FluidStack stack : fluidStacks) {
             CreatIF.LOGGER.debug("Checking list fluid "+ stack);
             if(stack.isEmpty()) continue;
@@ -150,7 +165,7 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
         }
         else{
             CreatIF.LOGGER.debug("Match all");
-            return result >= total && total > 0;
+            return result >= total && total > 0; // greater than possible if not using raw fluids and bucket matches both a liquid and bucket
         }
     }
 
@@ -162,7 +177,22 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 	public boolean testIngredients(Level world, FluidStack stack) {
 		return testIngredients(world, stack, true);
 	}
-        
+
+    // given all possibilities for a recipe ingredient variant see if at least one matches
+    public boolean testIngredients(Level world, ItemStack[] stacks){
+        for (ItemStack stack : stacks){
+            if(testIngredients(world, stack)) return true;
+        }
+        return false;
+    }
+
+    public boolean testIngredients(Level world, List<FluidStack> stacks){
+        for (FluidStack stack : stacks){
+            if(testIngredients(world, stack)) return true;
+        }
+        return false;
+    }
+
 
     public boolean testIngredients(Level world, ItemStack stack, boolean matchNBT) {
         for (FilterItemStack filterItemStack : containedItems)
