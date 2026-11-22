@@ -20,15 +20,20 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 package com.rk_exxec.creatif.filter;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Stream;
 
 import com.rk_exxec.creatif.CreatIF;
 import com.rk_exxec.creatif.gui.IngredientStack;
 import com.rk_exxec.creatif.gui.IngredientStackHandler;
+import com.rk_exxec.creatif.util.RecipeCachedType;
 import com.simibubi.create.content.logistics.filter.FilterItem;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
+
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -51,6 +56,10 @@ public class IngredientFilterItemStack extends FilterItemStack{
     public IngredientStack containedOutputItem;
 
 
+
+    private LinkedHashMap<ResourceLocation,RecipeCachedType> knownValidRecipes;
+
+
     public static IngredientFilterItemStack of(ItemStack filter) {
 		if (filter.hasTag() && filter.getItem() instanceof IngredientFilterItem item) {
 			trimFilterTag(filter);
@@ -71,6 +80,8 @@ public class IngredientFilterItemStack extends FilterItemStack{
             if (!stackInSlot.isEmpty())
                 containedItems.add(stackInSlot);
         }
+
+        knownValidRecipes = new LinkedHashMap<>();
 
         shouldRespectNBT = defaults ? false
             : filter.getTag()
@@ -98,6 +109,22 @@ public class IngredientFilterItemStack extends FilterItemStack{
     public IngredientFilterItem getFilterItem() {
 		return (IngredientFilterItem) super.item().getItem();
 	}
+
+    public Stream<IngredientStack> getUniqueFilterItems(){
+        return containedItems.stream().distinct();
+    }
+
+    public int getIngredientCount(){
+        return (int)getUniqueFilterItems().count();
+    }
+
+    public RecipeCachedType cachedValue(ResourceLocation rl){
+        return knownValidRecipes.getOrDefault(rl, RecipeCachedType.UNKNOWN);
+    }
+
+    public void rememberRecipe(ResourceLocation rl, RecipeCachedType type){
+        knownValidRecipes.put(rl, type);
+    }
 
 //#region custom filter functions
 
@@ -150,6 +177,21 @@ public class IngredientFilterItemStack extends FilterItemStack{
 	public boolean testIngredients(Level world, FluidStack stack) {
 		return testIngredients(world, stack, false);
 	}
+
+    // given all possibilities for a recipe ingredient variant see if at least one matches
+    public boolean testIngredients(Level world, ItemStack[] stacks){
+        for (ItemStack stack : stacks){
+            if(testIngredients(world, stack)) return true;
+        }
+        return false;
+    }
+
+    public boolean testIngredients(Level world, List<FluidStack> stacks){
+        for (FluidStack stack : stacks){
+            if(testIngredients(world, stack)) return true;
+        }
+        return false;
+    }
         
 
     public boolean testIngredients(Level world, ItemStack stack, boolean matchNBT) {

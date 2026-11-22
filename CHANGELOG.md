@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
++ Prevent wrong recipes from being used under certain circumstances.
+
 ## 1.1.2
 
 + identical filter items can now stack, replicating default create behavior

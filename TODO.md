@@ -15,3 +15,4 @@
 
 ## future
 - [ ] pasting emi variants should spawn new list filter or attribute
+- [ ] pasting emi recipe should register recipe resourcelocation additionally to speed up filtering

@@ -22,18 +22,29 @@ package com.rk_exxec.creatif.mixins;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.rk_exxec.creatif.CreatIF;
 import com.rk_exxec.creatif.filter.IngredientFilterItemStack;
+import com.rk_exxec.creatif.util.IngredientStackCheck;
+import com.rk_exxec.creatif.util.RecipeCachedType;
+import com.rk_exxec.creatif.gui.IngredientStack;
+import com.rk_exxec.creatif.interfaces.IBasinBlockEntityMixin;
 import com.rk_exxec.creatif.interfaces.IFilteringBehaviourMixin;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinOperatingBlockEntity;
+import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
+import com.simibubi.create.foundation.fluid.FluidIngredient;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.Item;
@@ -47,7 +58,7 @@ import net.minecraftforge.items.IItemHandler;
 
 /**
  * 
- * BasinRecipeMixin
+ * BasinOperatingBlockEntity
  * 
  * where the magic happens
  */
@@ -117,65 +128,65 @@ public class BasinOperatingBlockEntityMixin {
             // required ingredients are not available, skip recipe check
             return new ArrayList<>();
         else{
-            
-            var list = original.call();
-            CreatIF.LOGGER.debug("Scoring recipe...");
-            // originally this is sorted by least amount of ingredients first, which is not what I want
-            list.sort((r1,r2) -> scoreRecipe(r2, inputFilter) - scoreRecipe(r1, inputFilter)); // recipes that match most with available items will be selected
-            return list;
+            return original.call();
         }
            // after this function returns, the output match is done with the builtin functionality
     }
 
-    // scores the overlap of input items and required ingredients
-    int scoreRecipe(Recipe<?> recipe, IngredientFilterItemStack filter){
-        int res = 0;
-        CreatIF.LOGGER.debug("Scoring recipe...");
-        try{
-            var recipeIngr = recipe.getIngredients();
-            
+    //validate recipe ingredient count for matchAll type filtering
+    @ModifyReturnValue(remap=false, method = "matchBasinRecipe", at = @At("TAIL"))
+    public boolean validateSelectedRecipe(boolean original, @Local Recipe<?> recipe){
+		BasinBlockEntity basin = getBasin().get();
+          
+        FilteringBehaviour filterBeh = basin.getFilter();
+        FilterItemStack filterStack = ((IFilteringBehaviourMixin) (Object) filterBeh).getFilterStack();
 
-            for (Ingredient ingredient : recipeIngr) {
-                for (ItemStack stack : ingredient.getItems()){
-                    // if any type of ingredient is specified in the filter, check next one
-                    if(filter.testIngredients(getBasin().get().getLevel(),stack)){
-                        res ++;
-                        break;
-                    } 
+        if(original && filterStack instanceof IngredientFilterItemStack filter){
+            CreatIF.LOGGER.debug("Basin Has ingredient filter");
+            CreatIF.LOGGER.debug("Checking recipe: " + recipe.getId()); 
+            RecipeCachedType type = filter.cachedValue(recipe.getId());
+            switch (type) {
+                case VALID:
+                    CreatIF.LOGGER.debug("Recipe cached as valid");
+                    return true && original;
+                case INVALID:
+                    CreatIF.LOGGER.debug("Recipe cached as valid");
+                    return false;            
+                default: 
+                    CreatIF.LOGGER.debug("Recipe not cached");
+                    break;
+            }
+            boolean result;
+            List<Ingredient> uniqueRecipeItems = recipe.getIngredients().stream().distinct().toList();
+            List<FluidIngredient> uniqueRecipeFluids = null;// = new ArrayList<>();
+            long numFilterItems = filter.getUniqueFilterItems().count();
+            if(numFilterItems == 0) result = true;
+            else{ 
+                long numIngredients = recipe.getIngredients().stream().distinct().count();
+                if(recipe instanceof BasinRecipe bRecipe){
+                    numIngredients += bRecipe.getFluidIngredients().stream().distinct().count();
+                    uniqueRecipeFluids = bRecipe.getFluidIngredients().stream().distinct().toList();
+                }
+
+                // if filter specifies more items, recipe cannot be valid
+                if(!filter.matchAny && (numFilterItems > numIngredients)) result = false;
+                else{
+                    Stream<IngredientStack> filterItems = filter.getUniqueFilterItems().filter(t -> !t.isEmpty());
+                    var pred = new IngredientStackCheck(uniqueRecipeItems, uniqueRecipeFluids, filter.rawFluid);
+                    if(filter.matchAny) result = filterItems.parallel().anyMatch(pred);
+                    else result = filterItems.parallel().allMatch(pred);
                 }
             }
-        } catch (Exception e) {
-            CreatIF.LOGGER.debug("Scoring recipe failed: " + e.getCause() + e.getLocalizedMessage());
+                
+            filter.rememberRecipe(recipe.getId(), result?RecipeCachedType.VALID:RecipeCachedType.INVALID);
+            // ((IBasinBlockEntityMixin) (Object) basin).setFilterRecipeStatus(result);
+            CreatIF.LOGGER.debug("Recipe is" + (result?" ":" not ") + "valid");
+            return result && original;
         }
-
-        CreatIF.LOGGER.debug("Recipe Score: " + recipe.toString() + " = " + res);
-        return res;
+        else{
+            CreatIF.LOGGER.debug("Vanilla filtering");
+            return original;
+        }
     }
-
-
-    // validate recipe ingredient count for matchAll type filtering
-    // @WrapOperation(remap=false, method = "matchBasinRecipe", 
-    // at = @At(value="INVOKE", 
-    // target="Lcom/simibubi/create/content/processing/basin/BasinRecipe;match(Lcom/simibubi/create/content/processing/basin/BasinBlockEntity;Lnet/minecraft/world/item/crafting/Recipe;)Z"))
-    // public boolean validateNumIngredients(BasinBlockEntity basin, Recipe<?> recipe, Operation<Boolean> original){
-    //     boolean matchAll = ! IngredientFilterItemStack.of(basin.getFilter().getFilter()).matchAny;
-    //     CreateIngredientFilter.LOGGER.debug("Matching recipe type: " + recipe.toString());   
-    //     boolean result = true;
-    //     // only match if matchAll is selected and basin has items
-    //     if(matchAll && numValidItems != 0){
-    //         result &= recipe.getIngredients().size() == numValidItems;
-    //         CreateIngredientFilter.LOGGER.debug("Number of items: " + recipe.getIngredients().size() + "/" + numValidItems);    
-    //         CreateIngredientFilter.LOGGER.debug("items: " + recipe.getIngredients());   
-    //         // if its a basin recipe, check fluids, otherwise could be a shapeless which only has item inputs        
-    //         if(recipe instanceof BasinRecipe bRecipe && numValidFluids != 0){
-    //             CreateIngredientFilter.LOGGER.debug("Number of fluids: " + bRecipe.getFluidIngredients().size() + "/" + numValidFluids);
-    //             CreateIngredientFilter.LOGGER.debug("Fluids: " + bRecipe.getFluidIngredients() );
-    //             result &= numValidFluids == bRecipe.getFluidIngredients().size();
-    //         }
-    //     }
-
-    //     ((IBasinBlockEntityMixin) (Object) basin).setFilterRecipeStatus(result);
-
-    //     return result && original.call(basin,recipe);
-    // }
+    
 }

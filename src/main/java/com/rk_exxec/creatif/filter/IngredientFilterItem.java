@@ -41,6 +41,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.ChatFormatting;
 
 import net.minecraft.nbt.CompoundTag;
@@ -69,11 +70,13 @@ public class IngredientFilterItem extends FilterItem {
 			list.add(outputLabel(filter));
 		}
 
-		list.add(matchingLabel(matchany));
+		
 
-		list.add(!rawFluid ? CreatIFLang.translate("gui","item_fluid").withStyle(ChatFormatting.GRAY)
-			: CreatIFLang.translate("gui","raw_fluid").withStyle(ChatFormatting.AQUA));
-			
+		var fluidSym = !rawFluid ? CreatIFLang.translate("gui","item_fluid").withStyle(ChatFormatting.GRAY)
+			: CreatIFLang.translate("gui","raw_fluid").withStyle(ChatFormatting.AQUA);
+
+		list.add(matchingLabel(matchany).append(" + ").append(fluidSym));
+
 		list.add((blacklist ? CreateLang.translateDirect("gui.filter.deny_list")
 			: CreateLang.translateDirect("gui.filter.allow_list")).withStyle(ChatFormatting.GOLD));
 
@@ -101,7 +104,7 @@ public class IngredientFilterItem extends FilterItem {
 		return list;
 	}
 
-	public Component matchingLabel(boolean matchany){
+	public MutableComponent matchingLabel(boolean matchany){
 		return (matchany ? CreatIFLang.translate("gui","match_any").withStyle(ChatFormatting.GREEN)
 			: CreatIFLang.translate("gui","match_all").withStyle(ChatFormatting.RED));
 	}
