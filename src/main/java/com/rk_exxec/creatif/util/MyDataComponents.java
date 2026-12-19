@@ -47,6 +47,16 @@ public class MyDataComponents extends AllDataComponents {
 			builder -> builder.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL)
 	);
 
+	public static final DataComponentType<Boolean> FILTER_RAW_FLUID = register(
+			"filter_raw_fluid",
+			builder -> builder.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL)
+	);
+
+	public static final DataComponentType<RawFluidIngredient> RAW_FLUID_INGREDIENT = register(
+			"raw_fluid_ingredient",
+			builder -> builder.persistent(RawFluidIngredient.CODEC).networkSynchronized(RawFluidIngredient.STREAM_CODEC)
+	);
+
 
     private static <T> DataComponentType<T> register(String name, UnaryOperator<Builder<T>> builder) {
 		DataComponentType<T> type = builder.apply(DataComponentType.builder()).build();

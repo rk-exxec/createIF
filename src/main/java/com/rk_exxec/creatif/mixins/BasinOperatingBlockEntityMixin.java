@@ -1,5 +1,5 @@
 /*=====================================================================
-CreatIF- Create: Ingredient Filter 
+CreatIF - Create: Ingredient Filter
 Adds a new filter type to select basin recipes based on input
 Copyright (C) 2026  rk-exxec
 
@@ -25,14 +25,20 @@ import java.util.Optional;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.rk_exxec.creatif.CreatIF;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.rk_exxec.creatif.filter.IngredientFilterItemStack;
 import com.rk_exxec.creatif.interfaces.IFilteringBehaviourMixin;
+import com.rk_exxec.creatif.util.IngredientFilterRecipeCheck;
+import com.rk_exxec.creatif.util.RecipeCachedType;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinOperatingBlockEntity;
+import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
 
 import net.minecraft.core.NonNullList;
@@ -45,142 +51,100 @@ import net.neoforged.neoforge.capabilities.Capabilities.FluidHandler;
 import net.neoforged.neoforge.capabilities.Capabilities.ItemHandler;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.items.IItemHandler;
 
-/**
- * 
- * BasinRecipeMixin
- * 
- * where the magic happens
- */
 @Mixin(BasinOperatingBlockEntity.class)
 public class BasinOperatingBlockEntityMixin {
-
-    @Shadow(remap=false) 
-    protected Optional<BasinBlockEntity> getBasin(){
+    @Shadow(remap = false)
+    protected Optional<BasinBlockEntity> getBasin() {
         throw new AssertionError("Shadow error");
     }
 
-    int numValidItems = 0;
-    int numValidFluids = 0;
+    @WrapMethod(method = "getMatchingRecipes", remap = false)
+    public List<Recipe<?>> checkIngredients(Operation<List<Recipe<?>>> original) {
+        Optional<BasinBlockEntity> basinOptional = getBasin();
+        if (basinOptional.isEmpty() || basinOptional.get().isEmpty())
+            return new ArrayList<>();
 
-    // wrap to check if ingredient filter is used, and if yes if conditions satisfied.
-    @WrapMethod(method="getMatchingRecipes", remap=false)
-    public List<Recipe<?>> checkIngredients(Operation<List<Recipe<?>>> original){
-        numValidItems = 0;
-        numValidFluids = 0;
-        // check basin validity, copied from wrapped method
-		Optional<BasinBlockEntity> $basin = getBasin();
-		BasinBlockEntity basin;
-		if ($basin.isEmpty() || (basin = $basin.get()).isEmpty())
-			return new ArrayList<>();
-
-
-        CreatIF.LOGGER.debug("This is the custom filter mixin");
-
-        FilteringBehaviour filter = basin.getFilter();
-        if (filter == null){
-            CreatIF.LOGGER.debug("filter is null");
+        BasinBlockEntity basin = basinOptional.get();
+        FilteringBehaviour filterBehaviour = basin.getFilter();
+        if (filterBehaviour == null)
             return original.call();
-        }
-        FilterItemStack filterStack = ((IFilteringBehaviourMixin) (Object) filter).getFilterStack();
-        // Check if the filter is of my type
-        CreatIF.LOGGER.debug("Filter has class " + filter.getFilter().getDescriptionId());
-        if (!(filterStack instanceof IngredientFilterItemStack inputFilter)){
-            CreatIF.LOGGER.debug("Not ingredient filter - vanilla times");
+
+        FilterItemStack filterStack = ((IFilteringBehaviourMixin) (Object) filterBehaviour).getFilterStack();
+        if (!(filterStack instanceof IngredientFilterItemStack inputFilter))
             return original.call();
-        }
-        // cast filter to make custom functions available
-        // IngredientFilterItemStack inputFilter = IngredientFilterItemStack.of(filter.getFilter());
 
         Level level = basin.getLevel();
         IItemHandler availableItems = level.getCapability(ItemHandler.BLOCK, basin.getBlockPos(), null);
         IFluidHandler availableFluids = level.getCapability(FluidHandler.BLOCK, basin.getBlockPos(), null);
+        if (availableItems == null || availableFluids == null)
+            return original.call();
 
-
-        // build list of available liquids and fluids in the basin
         NonNullList<ItemStack> inputItems = NonNullList.create();
         for (int i = 0; i < availableItems.getSlots(); i++) {
-            var stack = availableItems.getStackInSlot(i);
-            if(stack.isEmpty() || Item.getId(stack.getItem()) == 0) continue;
-            inputItems.add(stack);
+            ItemStack stack = availableItems.getStackInSlot(i);
+            if (!stack.isEmpty() && Item.getId(stack.getItem()) != 0)
+                inputItems.add(stack);
         }
+
         NonNullList<FluidStack> inputFluids = NonNullList.create();
         for (int tank = 0; tank < availableFluids.getTanks(); tank++) {
-            var stack = availableFluids.getFluidInTank(tank);
-            if(stack.isEmpty()) continue;
-            inputFluids.add(stack);
+            FluidStack stack = availableFluids.getFluidInTank(tank);
+            if (!stack.isEmpty())
+                inputFluids.add(stack);
         }
-        numValidItems = inputItems.size();
-        numValidFluids = inputFluids.size();
-        // test all liquids and fluids for requirement
-        boolean ingredientsMatch = inputFilter.testIngredients(basin.getLevel(), inputItems, inputFluids);
-        CreatIF.LOGGER.debug("Ingredients " + (ingredientsMatch?"match":"dont match"));
 
-        // ((IBasinBlockEntityMixin)(Object)basin).setFilterIngredientStatus(ingredientsMatch);
-        if (!ingredientsMatch)
-            // required ingredients are not available, skip recipe check
+        if (!inputFilter.testIngredients(level, inputItems, inputFluids))
             return new ArrayList<>();
-        else{
-            
-            var list = original.call();
-            CreatIF.LOGGER.debug("Scoring recipe...");
-            // originally this is sorted by least amount of ingredients first, which is not what I want
-            list.sort((r1,r2) -> scoreRecipe(r2, inputFilter) - scoreRecipe(r1, inputFilter)); // recipes that match most with available items will be selected
-            return list;
-        }
-           // after this function returns, the output match is done with the builtin functionality
+        return original.call();
     }
 
-    // scores the overlap of input items and required ingredients
-    int scoreRecipe(Recipe<?> recipe, IngredientFilterItemStack filter){
-        int res = 0;
-        CreatIF.LOGGER.debug("Scoring recipe...");
-        try{
-            var recipeIngr = recipe.getIngredients();
-            
+    @ModifyReturnValue(remap = false, method = "matchBasinRecipe", at = @At("TAIL"))
+    public boolean validateSelectedRecipe(boolean original, @Local Recipe<?> recipe) {
+        if (!original)
+            return false;
 
-            for (Ingredient ingredient : recipeIngr) {
-                for (ItemStack stack : ingredient.getItems()){
-                    // if any type of ingredient is specified in the filter, check next one
-                    if(filter.testIngredients(getBasin().get().getLevel(),stack)){
-                        res ++;
-                        break;
-                    } 
-                }
-            }
-        } catch (Exception e) {
-            CreatIF.LOGGER.debug("Scoring recipe failed: " + e.getCause() + e.getLocalizedMessage());
+        Optional<BasinBlockEntity> basinOptional = getBasin();
+        if (basinOptional.isEmpty())
+            return original;
+
+        FilteringBehaviour filterBehaviour = basinOptional.get().getFilter();
+        if (filterBehaviour == null)
+            return original;
+
+        FilterItemStack filterStack = ((IFilteringBehaviourMixin) (Object) filterBehaviour).getFilterStack();
+        if (!(filterStack instanceof IngredientFilterItemStack filter))
+            return original;
+
+        RecipeCachedType cachedType = filter.cachedValue(recipe);
+        if (cachedType == RecipeCachedType.VALID)
+            return true;
+        if (cachedType == RecipeCachedType.INVALID)
+            return false;
+
+        List<Ingredient> recipeItems = recipe.getIngredients().stream().distinct().toList();
+        List<SizedFluidIngredient> recipeFluids = recipe instanceof BasinRecipe basinRecipe
+            ? basinRecipe.getFluidIngredients().stream().distinct().toList()
+            : List.of();
+        List<FilterItemStack> filterItems = filter.getUniqueFilterItems();
+
+        boolean matches;
+        if (filterItems.isEmpty()) {
+            matches = true;
+        } else if (!filter.matchAny && filterItems.size() > recipeItems.size() + recipeFluids.size()) {
+            matches = false;
+        } else {
+            var ingredientCheck = new IngredientFilterRecipeCheck(
+                basinOptional.get().getLevel(), recipeItems, recipeFluids,
+                filter.item().getOrDefault(com.rk_exxec.creatif.util.MyDataComponents.FILTER_RAW_FLUID, true));
+            matches = filter.matchAny
+                ? filterItems.stream().anyMatch(ingredientCheck)
+                : filterItems.stream().allMatch(ingredientCheck);
         }
 
-        CreatIF.LOGGER.debug("Recipe Score: " + recipe.toString() + " = " + res);
-        return res;
+        filter.rememberRecipe(recipe, matches ? RecipeCachedType.VALID : RecipeCachedType.INVALID);
+        return matches;
     }
-
-
-    // validate recipe ingredient count for matchAll type filtering
-    // @WrapOperation(remap=false, method = "matchBasinRecipe", 
-    // at = @At(value="INVOKE", 
-    // target="Lcom/simibubi/create/content/processing/basin/BasinRecipe;match(Lcom/simibubi/create/content/processing/basin/BasinBlockEntity;Lnet/minecraft/world/item/crafting/Recipe;)Z"))
-    // public boolean validateNumIngredients(BasinBlockEntity basin, Recipe<?> recipe, Operation<Boolean> original){
-    //     boolean matchAll = ! IngredientFilterItemStack.of(basin.getFilter().getFilter()).matchAny;
-    //     CreateIngredientFilter.LOGGER.debug("Matching recipe type: " + recipe.toString());   
-    //     boolean result = true;
-    //     // only match if matchAll is selected and basin has items
-    //     if(matchAll && numValidItems != 0){
-    //         result &= recipe.getIngredients().size() == numValidItems;
-    //         CreateIngredientFilter.LOGGER.debug("Number of items: " + recipe.getIngredients().size() + "/" + numValidItems);    
-    //         CreateIngredientFilter.LOGGER.debug("items: " + recipe.getIngredients());   
-    //         // if its a basin recipe, check fluids, otherwise could be a shapeless which only has item inputs        
-    //         if(recipe instanceof BasinRecipe bRecipe && numValidFluids != 0){
-    //             CreateIngredientFilter.LOGGER.debug("Number of fluids: " + bRecipe.getFluidIngredients().size() + "/" + numValidFluids);
-    //             CreateIngredientFilter.LOGGER.debug("Fluids: " + bRecipe.getFluidIngredients() );
-    //             result &= numValidFluids == bRecipe.getFluidIngredients().size();
-    //         }
-    //     }
-
-    //     ((IBasinBlockEntityMixin) (Object) basin).setFilterRecipeStatus(result);
-
-    //     return result && original.call(basin,recipe);
-    // }
 }

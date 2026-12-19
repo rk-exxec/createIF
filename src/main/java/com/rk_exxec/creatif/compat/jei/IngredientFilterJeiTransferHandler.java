@@ -1,32 +1,12 @@
-/*=====================================================================
-CreatIF- Create: Ingredient Filter 
-Adds a new filter type to select basin recipes based on input
-Copyright (C) 2026  rk-exxec
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as
-published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-=====================================================================*/
-
 package com.rk_exxec.creatif.compat.jei;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import com.rk_exxec.creatif.CreatIF;
-import com.rk_exxec.creatif.filter.IngredientFilterMenu;
+import com.rk_exxec.creatif.gui.IngredientFilterMenu;
+import com.rk_exxec.creatif.gui.IngredientStack;
 import com.rk_exxec.creatif.network.IngredientFilterScreenPacket;
-import com.rk_exxec.creatif.network.IngredientFilterScreenPacket.IngOption;
 import com.rk_exxec.creatif.util.MyMenuTypes;
 
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
@@ -35,92 +15,82 @@ import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IUniversalRecipeTransferHandler;
-import net.minecraft.client.gui.screens.Screen;
 import net.createmod.catnip.platform.CatnipServices;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
-
 
 public class IngredientFilterJeiTransferHandler implements IUniversalRecipeTransferHandler<IngredientFilterMenu> {
-	@Override
-	public Class<? extends IngredientFilterMenu> getContainerClass() {
-		return IngredientFilterMenu.class;
-	}
+    @Override
+    public Class<? extends IngredientFilterMenu> getContainerClass() {
+        return IngredientFilterMenu.class;
+    }
 
-	@Override
-	public Optional<MenuType<IngredientFilterMenu>> getMenuType() {
-		return Optional.of(MyMenuTypes.INGREDIENT_FILTER.get());
-	}
+    @Override
+    public Optional<MenuType<IngredientFilterMenu>> getMenuType() {
+        return Optional.of(MyMenuTypes.INGREDIENT_FILTER.get());
+    }
 
-	<I> void readSlot(List<I> ingredients, List<ItemStack> target, int maxSize){
-			for(I stack : ingredients){
-				if (target.size() < maxSize) {
-					ItemStack copy;
-					if(stack instanceof FluidStack fluid)
-						copy = FluidUtil.getFilledBucket(fluid);
-					else
-						copy = ((ItemStack) stack).copyWithCount(1);
-					// dont copy duplicates
-					if(!target.stream().anyMatch(i -> i.is(copy.getItemHolder()))) {
-						target.add(copy);
-					}
-					if(!Screen.hasShiftDown()) break; // shift needed to get all variants
-				}
-			}
-		
-	}
+    @Override
+    public IRecipeTransferError transferRecipe(IngredientFilterMenu menu, Object recipe,
+        IRecipeSlotsView recipeSlots, Player player, boolean maxTransfer, boolean doTransfer) {
 
-	@Override
-	public IRecipeTransferError transferRecipe(IngredientFilterMenu menu, Object recipe,
-		IRecipeSlotsView recipeSlots, Player player, boolean maxTransfer, boolean doTransfer) {
+        List<IngredientStack> inputs = readSlots(recipeSlots, RecipeIngredientRole.INPUT,
+            menu.ghostInventory.getSlots());
+        readSlots(recipeSlots, RecipeIngredientRole.CATALYST,
+            menu.ghostInventory.getSlots() - inputs.size()).forEach(inputs::add);
+        if (inputs.isEmpty())
+            return null;
 
-		try{
-			List<ItemStack> ingredients = new ArrayList<>();
-			for(IRecipeSlotView slot : recipeSlots.getSlotViews()){		
-				if (slot.getRole() == RecipeIngredientRole.INPUT || slot.getRole() == RecipeIngredientRole.CATALYST){
-					List<ItemStack> stackList = slot.getItemStacks().toList();//getDisplayedIngredient(VanillaTypes.ITEM_STACK);
-					if(!stackList.isEmpty()) {
-						readSlot(stackList, ingredients, menu.ghostInventory.getSlots());
-					} else {
-						List<FluidStack> fluidsList = slot.getIngredients(NeoForgeTypes.FLUID_STACK).toList();
-						if(!fluidsList.isEmpty()) {
-							readSlot(fluidsList, ingredients, menu.ghostInventory.getSlots());
-						}
-					}
-				}
-			}
-			
+        List<IngredientStack> outputs = readSlots(recipeSlots, RecipeIngredientRole.OUTPUT,
+            menu.outputGhostInventory.getSlots());
+        if (outputs.isEmpty())
+            return null;
 
-			if (ingredients.isEmpty())
-				return null;
+        if (doTransfer) {
+            menu.applyRecipe(inputs, outputs);
+            CatnipServices.NETWORK.sendToServer(new IngredientFilterScreenPacket(menu.createRecipeData()));
+        }
+        return null;
+    }
 
-			IRecipeSlotView outSlot = recipeSlots.getSlotViews(RecipeIngredientRole.OUTPUT).get(0);
-			ItemStack output = ItemStack.EMPTY;
-			Optional<ItemStack> oItemStack = outSlot.getDisplayedItemStack();
-			if(!oItemStack.isEmpty()){
-				output = oItemStack.get().copyWithCount(1);
-			}
-			else{
-				Optional<FluidStack> oFluidStack = outSlot.getDisplayedIngredient(NeoForgeTypes.FLUID_STACK);
-				if(oFluidStack.isPresent())
-					output = FluidUtil.getFilledBucket(oFluidStack.get()).copyWithCount(1);
-			}
+    private static List<IngredientStack> readSlots(IRecipeSlotsView slots, RecipeIngredientRole role, int maxSize) {
+        List<IngredientStack> ingredients = new ArrayList<>();
+        if (maxSize <= 0)
+            return ingredients;
 
-			if (doTransfer) {
-				CreatIF.LOGGER.debug("transferring " + ingredients.toString() + output.toString());
-				menu.applyRecipe(ingredients, output);
-					CatnipServices.NETWORK.sendToServer(
-						new IngredientFilterScreenPacket(IngOption.FILL_RECIPE, menu.createRecipeData()));
-				}
+        for (IRecipeSlotView slot : slots.getSlotViews(role)) {
+            List<ItemStack> items = slot.getItemStacks().toList();
+            if (!items.isEmpty()) {
+                readVariants(items, ingredients, maxSize);
+            } else {
+                List<FluidStack> fluids = slot.getIngredients(NeoForgeTypes.FLUID_STACK).toList();
+                readVariants(fluids, ingredients, maxSize);
+            }
+            if (ingredients.size() >= maxSize)
+                break;
+        }
+        return ingredients;
+    }
 
-			
-			return null;
-		}catch(Exception e){
-			CreatIF.LOGGER.error("Error in setting items", e);
-			throw e;
-		}
-	}
+    private static void readVariants(List<?> variants, List<IngredientStack> target, int maxSize) {
+        for (Object variant : variants) {
+            if (target.size() >= maxSize)
+                return;
+            IngredientStack candidate;
+            if (variant instanceof ItemStack item)
+                candidate = IngredientStack.of(item.copyWithCount(1));
+            else if (variant instanceof FluidStack fluid)
+                candidate = IngredientStack.of(fluid);
+            else
+                continue;
+
+            if (target.stream().noneMatch(existing -> IngredientStack.matches(existing, candidate)))
+                target.add(candidate);
+            if (!Screen.hasShiftDown())
+                break;
+        }
+    }
 }

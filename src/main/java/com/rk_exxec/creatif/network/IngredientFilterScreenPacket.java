@@ -20,7 +20,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 package com.rk_exxec.creatif.network;
 
 import com.rk_exxec.creatif.CreatIF;
-import com.rk_exxec.creatif.filter.IngredientFilterMenu;
+import com.rk_exxec.creatif.gui.IngredientFilterMenu;
 import com.rk_exxec.creatif.util.MyPackets;
 import io.netty.buffer.ByteBuf;
 import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
@@ -43,6 +43,10 @@ public static final StreamCodec<ByteBuf, IngredientFilterScreenPacket> STREAM_CO
 		this(option, null);
 	}
 
+	public IngredientFilterScreenPacket(CompoundTag data) {
+		this(IngOption.FILL_RECIPE, data);
+	}
+
 	@Override
 	public PacketTypeProvider getTypeProvider() {
 		return MyPackets.CONFIGURE_ING_FILTER;
@@ -59,17 +63,31 @@ public static final StreamCodec<ByteBuf, IngredientFilterScreenPacket> STREAM_CO
 		
 		if (player.containerMenu instanceof IngredientFilterMenu c){
 			CreatIF.LOGGER.debug("Option is " + this.option);
+			if (this.option == IngOption.BLACKLIST)
+				c.blacklist = true;
+			if (this.option == IngOption.WHITELIST)
+				c.blacklist = false;
+			if (this.option == IngOption.RESPECT_DATA)
+				c.respectNBT = true;
+			if (this.option == IngOption.IGNORE_DATA)
+				c.respectNBT = false;
 			if (this.option == IngOption.INGR_MATCHALL)
 				c.matchAny = false;
 			if (this.option == IngOption.INGR_MATCHANY)
 				c.matchAny = true;
+			if (this.option == IngOption.RAW_FLUID)
+				c.useRawFluids = true;
+			if (this.option == IngOption.ITEM_FLUID)
+				c.useRawFluids = false;
 			if (this.option == IngOption.FILL_RECIPE)
 				c.applyRecipeData(tag);
+			if (this.option != IngOption.FILL_RECIPE)
+				c.saveCurrentData();
 		}
 	}
 
 	public enum IngOption {
-		INGR_MATCHANY, INGR_MATCHALL, FILL_RECIPE;
+		BLACKLIST, WHITELIST, RESPECT_DATA, IGNORE_DATA, INGR_MATCHANY, INGR_MATCHALL, FILL_RECIPE, RAW_FLUID, ITEM_FLUID;
 		public static final StreamCodec<ByteBuf, IngOption> STREAM_CODEC = CatnipStreamCodecBuilders.ofEnum(IngOption.class);
 	}
 }

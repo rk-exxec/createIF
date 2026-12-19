@@ -23,9 +23,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.rk_exxec.creatif.CreatIF;
-import com.rk_exxec.creatif.filter.IngredientFilterMenu;
+import com.rk_exxec.creatif.gui.IngredientFilterMenu;
+import com.rk_exxec.creatif.gui.IngredientStack;
 import com.rk_exxec.creatif.network.IngredientFilterScreenPacket;
-import com.rk_exxec.creatif.network.IngredientFilterScreenPacket.IngOption;
 import dev.emi.emi.api.recipe.EmiPlayerInventory;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.handler.EmiCraftContext;
@@ -38,6 +38,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 
 
@@ -66,54 +67,35 @@ public class IngredientFilterRecipeHandler implements EmiRecipeHandler<Ingredien
 	@Override
 	public boolean craft(EmiRecipe recipe, EmiCraftContext<IngredientFilterMenu> context) {
 		IngredientFilterMenu menu = context.getScreenHandler();
-		List<ItemStack> ingredients = new ArrayList<>();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
-			if (!ingredient.isEmpty() && ingredients.size() < menu.ghostInventory.getSlots())
-			for (EmiStack emiStack : ingredient.getEmiStacks()){
-				ItemStack itemStack;
-				// get bucket of fluid
-				if(emiStack.getKey() instanceof Fluid fluid)
-					itemStack = new ItemStack(fluid.getBucket());
-				else
-					itemStack = emiStack.getItemStack().copyWithCount(1);
-				if (!ingredients.stream().anyMatch(i -> i.is(itemStack.getItemHolder()))) {
-					ingredients.add(itemStack);
-				}
-				if(!Screen.hasShiftDown()) break; // if not shift pressed only use first item in variations
-			}
-		}
-		EmiStack outStack = recipe.getOutputs().get(0);
-		ItemStack output;
-		if(outStack.getKey() instanceof Fluid fluid)
-			output = new ItemStack(fluid.getBucket());
-		else
-			output = outStack.getItemStack().copyWithCount(1);
+		List<IngredientStack> ingredients = readIngredients(recipe.getInputs(), menu.ghostInventory.getSlots());
+		List<IngredientStack> outputs = readIngredients(recipe.getOutputs(), menu.outputGhostInventory.getSlots());
+		if (ingredients.isEmpty() || outputs.isEmpty())
+			return false;
 
-		try{
-			menu.applyRecipe(ingredients, output);
-			CatnipServices.NETWORK.sendToServer(
-				new IngredientFilterScreenPacket(IngOption.FILL_RECIPE, menu.createRecipeData()));
-		}
-		catch(Exception e){
-			CreatIF.LOGGER.error("Error in setting items", e);
-			throw e;
-		}
+		menu.applyRecipe(ingredients, outputs);
+		CatnipServices.NETWORK.sendToServer(new IngredientFilterScreenPacket(menu.createRecipeData()));
 		return true;
 	}
 
-	private boolean isItem(EmiIngredient ingredient) {
-		return !firstItem(ingredient).isEmpty();
-	}
-
-	private boolean isItem(EmiStack stack) {
-		return !stack.getItemStack().isEmpty();
-	}
-
-	private ItemStack firstItem(EmiIngredient ingredient) {
-		return ingredient.getEmiStacks().stream()
-			.map(EmiStack::getItemStack)
-			.filter(stack -> !stack.isEmpty())
-			.findFirst()
-			.orElse(ItemStack.EMPTY);
+	private List<IngredientStack> readIngredients(List<? extends EmiIngredient> recipeIngredients, int maxSize) {
+		List<IngredientStack> result = new ArrayList<>();
+		for (EmiIngredient ingredient : recipeIngredients) {
+			if (ingredient.isEmpty())
+				continue;
+			for (EmiStack stack : ingredient.getEmiStacks()) {
+				if (result.size() >= maxSize)
+					break;
+				IngredientStack candidate = stack.getKey() instanceof Fluid fluid
+					? IngredientStack.of(new FluidStack(fluid, 1000))
+					: IngredientStack.of(stack.getItemStack().copyWithCount(1));
+				if (result.stream().noneMatch(existing -> IngredientStack.matches(existing, candidate)))
+					result.add(candidate);
+				if (!Screen.hasShiftDown())
+					break;
+			}
+			if (result.size() >= maxSize)
+				break;
+		}
+		return result;
 	}
 }

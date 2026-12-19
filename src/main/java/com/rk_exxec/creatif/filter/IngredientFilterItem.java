@@ -25,6 +25,7 @@ import java.util.List;
 
 import com.rk_exxec.creatif.util.CreatIFLang;
 import com.rk_exxec.creatif.util.MyDataComponents;
+import com.rk_exxec.creatif.util.RawFluidIngredient;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.content.logistics.box.PackageItem;
 import com.simibubi.create.content.logistics.filter.*;
@@ -67,6 +68,8 @@ public class IngredientFilterItem extends ListFilterItem {
 		}
 
 		list.add(matchingLabel(matchany));
+		if (filter.getOrDefault(MyDataComponents.FILTER_RAW_FLUID, true))
+			list.add(Component.translatable("gui.creatif.raw_fluid").withStyle(ChatFormatting.AQUA));
 			
 		list.add((blacklist ? CreateLang.translateDirect("gui.filter.deny_list")
 			: CreateLang.translateDirect("gui.filter.allow_list")).withStyle(ChatFormatting.GOLD));
@@ -81,8 +84,10 @@ public class IngredientFilterItem extends ListFilterItem {
 			ItemStack filterStack = filterItems.getStackInSlot(i);
 			if (filterStack.isEmpty())
 				continue;
+			RawFluidIngredient rawFluid = filterStack.get(MyDataComponents.RAW_FLUID_INGREDIENT);
+			Component name = rawFluid == null ? filterStack.getHoverName() : rawFluid.toFluidStack().getHoverName();
 			list.add(Component.literal("- ")
-				.append(filterStack.getHoverName())
+				.append(name)
 				.withStyle(ChatFormatting.GRAY));
 			count++;
 		}
@@ -99,14 +104,17 @@ public class IngredientFilterItem extends ListFilterItem {
 	}
 
 	public Component outputLabel(ItemStack filter){
+		ItemStack output = getFilterOutputItem(filter);
+		RawFluidIngredient rawFluid = output.get(MyDataComponents.RAW_FLUID_INGREDIENT);
+		Component name = rawFluid == null ? output.getHoverName() : rawFluid.toFluidStack().getHoverName();
 		return Component.literal("< ")
-				.append(getFilterOutputItem(filter).getHoverName())
+				.append(name)
 				.withStyle(ChatFormatting.AQUA);
 	}
 
 	@Override
 	public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
-		return IngredientFilterMenu.create(id, inv, player.getMainHandItem());
+		return com.rk_exxec.creatif.gui.IngredientFilterMenu.create(id, inv, player.getMainHandItem());
 	}
 
 	@Override

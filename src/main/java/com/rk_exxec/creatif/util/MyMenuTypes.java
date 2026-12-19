@@ -22,8 +22,8 @@ package com.rk_exxec.creatif.util;
 import org.checkerframework.checker.units.qual.C;
 
 import com.rk_exxec.creatif.CreatIF;
-import com.rk_exxec.creatif.filter.IngredientFilterMenu;
-import com.rk_exxec.creatif.filter.IngredientFilterScreen;
+import com.rk_exxec.creatif.gui.IngredientFilterMenu;
+import com.rk_exxec.creatif.gui.IngredientFilterScreen;
 import com.simibubi.create.AllMenuTypes;
 import com.tterrag.registrate.builders.MenuBuilder.ForgeMenuFactory;
 import com.tterrag.registrate.builders.MenuBuilder.ScreenFactory;

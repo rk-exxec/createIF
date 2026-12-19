@@ -24,7 +24,7 @@ issueTrackerURL="https://github.com/rk-exxec/createIF/issues" #optional
 modId="creatif" #mandatory
 
 # The version number of the mod
-version="1.0.4" #mandatory
+version="1.1.3" #mandatory
 
 # A display name for the mod
 displayName="CreatIF - Ingredient Filter" #mandatory
@@ -59,7 +59,7 @@ config="creatif.mixins.json"
 [[dependencies.creatif]] 
     modId="neoforge" 
     type="required" 
-    versionRange="[21.1.219,)" 
+    versionRange="[21.1.238,)" 
     ordering="NONE"
     side="BOTH"
 # Here's another dependency

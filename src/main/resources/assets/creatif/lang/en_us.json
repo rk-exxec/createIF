@@ -7,6 +7,12 @@
   "gui.creatif.match_all.description": "Will start processing recipe if all of the specified items are in the basin.",
   "gui.creatif.match_any": "Match Any",
   "gui.creatif.match_all": "Match All",
+  "gui.creatif.raw_fluid": "Raw Fluid",
+  "gui.creatif.raw_fluid.description": "Filter fluids directly. Fluid containers match only as items. Right-click a fluid container into a slot to insert its fluid.",
+  "gui.creatif.item_fluid": "Fluid Containers",
+  "gui.creatif.item_fluid.description": "Match fluids through their containers, following Create's default behavior.",
+  "gui.creatif.item_fluid_enabled": "This container can match a fluid ingredient with the current settings.",
+  "gui.creatif.raw_fluid_disabled": "Direct fluid matching is disabled; this slot will be ignored.",
   "gui.creatif.filter_recipe_mismatch": "Recipe doesn't fit filter.",
   "gui.creatif.filter_ingredient_mismatch": "Items dont match filter."
 }

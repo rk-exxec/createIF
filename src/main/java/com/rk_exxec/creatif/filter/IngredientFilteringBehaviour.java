@@ -36,11 +36,11 @@ public class IngredientFilteringBehaviour extends FilteringBehaviour{
 
     public <T> boolean test(NonNullList<ItemStack> itemStacks, NonNullList<FluidStack> fluidStacks) {
         if(itemStacks.isEmpty() && fluidStacks.isEmpty()) return false;
-        if(filter == null){
+        if(getFilter() == null){
             CreatIF.LOGGER.debug("filter is null");
             return  false;
         }
-        IngredientFilterItemStack filterItemStack = (IngredientFilterItemStack)filter;
+        IngredientFilterItemStack filterItemStack = IngredientFilterItemStack.of(getFilter());
 
 		return !isActive() || filterItemStack.testIngredients(blockEntity.getLevel(), itemStacks, fluidStacks);
 	}
@@ -50,6 +50,9 @@ public class IngredientFilteringBehaviour extends FilteringBehaviour{
     }
 
     public IngredientFilterItemStack getFilterStack() {
-        return (IngredientFilterItemStack) filter;
+        if(getFilter() != null)
+            return IngredientFilterItemStack.of(getFilter());
+        else
+            return null;
     }    
 }

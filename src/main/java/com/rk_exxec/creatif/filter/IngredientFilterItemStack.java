@@ -19,14 +19,22 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 package com.rk_exxec.creatif.filter;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import com.rk_exxec.creatif.CreatIF;
 import com.rk_exxec.creatif.util.MyDataComponents;
+import com.rk_exxec.creatif.util.RecipeCachedType;
+import com.rk_exxec.creatif.util.RawFluidIngredient;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -39,6 +47,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemStack{ 
 
     public boolean matchAny;
+    private final Map<Recipe<?>, RecipeCachedType> knownValidRecipes = new LinkedHashMap<>();
 
     // contains output filter item as separate field
     public FilterItemStack containedOutputItem;
@@ -72,6 +81,34 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 		return (IngredientFilterItem) super.item().getItem();
 	}
 
+    public List<FilterItemStack> getUniqueFilterItems() {
+        List<FilterItemStack> uniqueItems = new ArrayList<>();
+        for (FilterItemStack candidate : containedItems) {
+            boolean alreadyPresent = uniqueItems.stream()
+                .anyMatch(existing -> ItemStack.isSameItemSameComponents(existing.item(), candidate.item()));
+            if (!alreadyPresent)
+                uniqueItems.add(candidate);
+        }
+        return uniqueItems;
+    }
+
+    public RecipeCachedType cachedValue(Recipe<?> recipe) {
+        return knownValidRecipes.getOrDefault(recipe, RecipeCachedType.UNKNOWN);
+    }
+
+    public void rememberRecipe(Recipe<?> recipe, RecipeCachedType type) {
+        knownValidRecipes.put(recipe, type);
+    }
+
+    public static boolean isRawFluidIngredient(FilterItemStack filterItemStack) {
+        return filterItemStack.item().has(MyDataComponents.RAW_FLUID_INGREDIENT);
+    }
+
+    public static FluidStack getRawFluidIngredient(FilterItemStack filterItemStack) {
+        RawFluidIngredient rawFluid = filterItemStack.item().get(MyDataComponents.RAW_FLUID_INGREDIENT);
+        return rawFluid == null ? FluidStack.EMPTY : rawFluid.toFluidStack();
+    }
+
 //#region custom filter functions
 
     /**
@@ -83,7 +120,7 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
      */
     public boolean testIngredients(Level world, NonNullList<ItemStack> itemStacks, NonNullList<FluidStack> fluidStacks) {
         int result=0;
-        int total = containedItems.size();
+        int total = getUniqueFilterItems().size();
 
         for (ItemStack stack : itemStacks) {
             CreatIF.LOGGER.debug("Checking list item "+ stack);
@@ -113,7 +150,7 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
         }
         else{
             CreatIF.LOGGER.debug("Match all");
-            return result == total && total > 0;
+            return result >= total && total > 0;
         }
     }
 
@@ -129,15 +166,23 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 
     public boolean testIngredients(Level world, ItemStack stack, boolean matchNBT) {
         for (FilterItemStack filterItemStack : containedItems)
-            if (filterItemStack.test(world, stack, shouldRespectNBT))
+            if (!isRawFluidIngredient(filterItemStack) && filterItemStack.test(world, stack, shouldRespectNBT))
                 return !isBlacklist;
         return isBlacklist;
     }
 
     public boolean testIngredients(Level world, FluidStack stack, boolean matchNBT) {
-        for (FilterItemStack filterItemStack : containedItems)
-            if (filterItemStack.test(world, stack, shouldRespectNBT))
+        boolean rawFluidMode = item().getOrDefault(MyDataComponents.FILTER_RAW_FLUID, true);
+        for (FilterItemStack filterItemStack : containedItems) {
+            FluidStack rawFluid = getRawFluidIngredient(filterItemStack);
+            if (rawFluidMode && !rawFluid.isEmpty()
+                && (shouldRespectNBT
+                    ? FluidStack.isSameFluidSameComponents(rawFluid, stack)
+                    : rawFluid.getFluid().isSame(stack.getFluid())))
                 return !isBlacklist;
+            if (rawFluid.isEmpty() && filterItemStack.test(world, stack, shouldRespectNBT))
+                return !isBlacklist;
+        }
         return isBlacklist;
     }
 //#endregion

@@ -61,19 +61,21 @@ public class BasinBlockEntityMixin implements IBasinBlockEntityMixin {
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking, Operation<Boolean> original){
         boolean orig_result = original.call(tooltip,isPlayerSneaking);
 
-        FilterItemStack filterItemStack = ((IFilteringBehaviourMixin)(Object)filtering).getFilterStack();
-        String filterID = filtering.getFilter().getDescriptionId();
-        if((filterItemStack instanceof IngredientFilterItemStack ingredientFilterStack) && !CreatIF.WAILA_ACTIVE){
-            
-            CreateLang.builder().add((CreatIFLang.translateRaw(filterID))
-                            .withStyle(ChatFormatting.DARK_AQUA)).forGoggles(tooltip, 0);
-            if(isPlayerSneaking){
-                ingredientFilterStack.getFilterItem().makeSummary(ingredientFilterStack.item())
-                    .forEach((c) -> CreateLang.builder().add(c).forGoggles(tooltip,1));
-            }
-            else{
-                CreateLang.builder().add(ingredientFilterStack.getFilterItem().matchingLabel(ingredientFilterStack.matchAny))
-                    .forGoggles(tooltip, 1);
+        if (filtering != null) {
+
+            FilterItemStack filterItemStack = ((IFilteringBehaviourMixin) (Object) filtering).getFilterStack();
+            String filterID = filtering.getFilter().getDescriptionId();
+            if ((filterItemStack instanceof IngredientFilterItemStack ingredientFilterStack) && !CreatIF.WAILA_ACTIVE) {
+
+                CreateLang.builder().add((CreatIFLang.translateRaw(filterID))
+                        .withStyle(ChatFormatting.DARK_AQUA)).forGoggles(tooltip, 0);
+                if (isPlayerSneaking) {
+                    ingredientFilterStack.getFilterItem().makeSummary(ingredientFilterStack.item())
+                            .forEach((c) -> CreateLang.builder().add(c).forGoggles(tooltip, 1));
+                } else {
+                    CreateLang.builder().add(ingredientFilterStack.getFilterItem().matchingLabel(ingredientFilterStack.matchAny))
+                            .forGoggles(tooltip, 1);
+                }
             }
         }
         // if(filterRecipeMismatch)
