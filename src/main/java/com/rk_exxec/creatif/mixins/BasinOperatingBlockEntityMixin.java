@@ -19,33 +19,22 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 package com.rk_exxec.creatif.mixins;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.stream.Stream;
-
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.rk_exxec.creatif.CreatIF;
 import com.rk_exxec.creatif.filter.IngredientFilterItemStack;
+import com.rk_exxec.creatif.gui.IngredientStack;
+import com.rk_exxec.creatif.interfaces.IFilteringBehaviourMixin;
 import com.rk_exxec.creatif.util.IngredientStackCheck;
 import com.rk_exxec.creatif.util.RecipeCachedType;
-import com.rk_exxec.creatif.gui.IngredientStack;
-import com.rk_exxec.creatif.interfaces.IBasinBlockEntityMixin;
-import com.rk_exxec.creatif.interfaces.IFilteringBehaviourMixin;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinOperatingBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
-import com.simibubi.create.foundation.fluid.FluidIngredient;
-
+import com.simibubi.create.foundation.fluid.FluidHelper;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -58,6 +47,14 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.items.IItemHandler;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * 
@@ -125,14 +122,14 @@ public class BasinOperatingBlockEntityMixin {
 
         if(original && filterStack instanceof IngredientFilterItemStack filter){
             CreatIF.LOGGER.debug("Basin Has ingredient filter");
-            CreatIF.LOGGER.debug("Checking recipe: " + recipe.getId());
-            RecipeCachedType type = filter.cachedValue(recipe.getId());
+            CreatIF.LOGGER.debug("Checking recipe: " + recipe.getGroup());
+            RecipeCachedType type = filter.cachedValue(recipe);
             switch (type) {
                 case VALID:
                     CreatIF.LOGGER.debug("Recipe cached as valid");
-                    return true && original;
+                    return original;
                 case INVALID:
-                    CreatIF.LOGGER.debug("Recipe cached as valid");
+                    CreatIF.LOGGER.debug("Recipe cached as invalid");
                     return false;
                 default:
                     CreatIF.LOGGER.debug("Recipe not cached");
@@ -140,7 +137,7 @@ public class BasinOperatingBlockEntityMixin {
             }
             boolean result;
             List<Ingredient> uniqueRecipeItems = recipe.getIngredients().stream().distinct().toList();
-            List<FluidIngredient> uniqueRecipeFluids = null;// = new ArrayList<>();
+            List<SizedFluidIngredient> uniqueRecipeFluids = null;// = new ArrayList<>();
             long numFilterItems = filter.getUniqueFilterItems().count();
             if(numFilterItems == 0) result = true;
             else{
@@ -160,7 +157,7 @@ public class BasinOperatingBlockEntityMixin {
                 }
             }
 
-            filter.rememberRecipe(recipe.getId(), result?RecipeCachedType.VALID:RecipeCachedType.INVALID);
+            filter.rememberRecipe(recipe, result?RecipeCachedType.VALID:RecipeCachedType.INVALID);
             // ((IBasinBlockEntityMixin) (Object) basin).setFilterRecipeStatus(result);
             CreatIF.LOGGER.debug("Recipe is" + (result?" ":" not ") + "valid");
             return result && original;

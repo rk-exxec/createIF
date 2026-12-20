@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.rk_exxec.creatif.gui.IngredientFilterMenu;
 import com.rk_exxec.creatif.util.CreatIFLang;
 import com.rk_exxec.creatif.util.MyDataComponents;
 import com.rk_exxec.creatif.util.RawFluidIngredient;
@@ -60,7 +61,7 @@ public class IngredientFilterItem extends ListFilterItem {
 
 		ItemStackHandler filterItems = getFilterItemHandler(filter);
 		boolean blacklist = filter.getOrDefault(AllDataComponents.FILTER_ITEMS_BLACKLIST, false);
-        boolean rawFluid = (filter.getOrDefault(MyDataComponents.FILTER_RAW_FLUID, true);
+        boolean isRawFluid = filter.getOrDefault(MyDataComponents.FILTER_RAW_FLUID, true);
 		boolean matchany =  filter.getOrDefault(MyDataComponents.FILTER_MATCH_ANY, false);
 
 		if(!getFilterOutputItem(filter).isEmpty())
@@ -70,7 +71,7 @@ public class IngredientFilterItem extends ListFilterItem {
 
 
 
-		var fluidSym = !rawFluid ? CreatIFLang.translate("gui","item_fluid").withStyle(ChatFormatting.GRAY)
+		var fluidSym = !isRawFluid ? CreatIFLang.translate("gui","item_fluid").withStyle(ChatFormatting.GRAY)
 			: CreatIFLang.translate("gui","raw_fluid").withStyle(ChatFormatting.AQUA);
 
 		list.add(matchingLabel(matchany).append(" + ").append(fluidSym));

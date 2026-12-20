@@ -53,14 +53,13 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemStack{
 
     public boolean matchAny;
-    private final Map<Recipe<?>, RecipeCachedType> knownValidRecipes = new LinkedHashMap<>();
+//    private final Map<Recipe<?>, RecipeCachedType> knownValidRecipes = new LinkedHashMap<>();
+    public boolean rawFluid;
 
     // contains output filter item as separate field
     public FilterItemStack containedOutputItem;
 
-
-
-    private LinkedHashMap<ResourceLocation,RecipeCachedType> knownValidRecipes;
+    private final LinkedHashMap<Recipe<?>,RecipeCachedType> knownValidRecipes;
 
 	public static IngredientFilterItemStack of(ItemStack filter) {
 		if (!filter.isComponentsPatchEmpty() && filter.getItem() instanceof IngredientFilterItem item) {
@@ -79,18 +78,8 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 
         knownValidRecipes = new LinkedHashMap<>();
 
-        shouldRespectNBT = defaults ? false
-            : filter.getTag()
-            .getBoolean("RespectNBT");
-        isBlacklist = defaults ? false
-            : filter.getTag()
-            .getBoolean("Blacklist");
-        IngredientStackHandler output = ((IngredientFilterItem) filter.getItem()).getFilterOutputHandler(filter);
-        containedOutputItem = output.getIngredientStackInSlot(0);
-        rawFluid = defaults ? false
-            : filter.getTag()
-            .getBoolean("Raw Fluid");
         matchAny = hasFilterItems && filter.getOrDefault(MyDataComponents.FILTER_MATCH_ANY, false);
+        rawFluid = hasFilterItems && filter.getOrDefault(MyDataComponents.FILTER_RAW_FLUID, false);
     }
 
     @Override
@@ -103,18 +92,18 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
 	}
 
     public Stream<IngredientStack> getUniqueFilterItems(){
-        return containedItems.stream().distinct();
+        return containedItems.stream().distinct().map(t -> IngredientStack.of(t.item()));
     }
 
     public int getIngredientCount(){
         return (int)getUniqueFilterItems().count();
     }
 
-    public RecipeCachedType cachedValue(ResourceLocation rl){
+    public RecipeCachedType cachedValue(Recipe<?> rl){
         return knownValidRecipes.getOrDefault(rl, RecipeCachedType.UNKNOWN);
     }
 
-    public void rememberRecipe(ResourceLocation rl, RecipeCachedType type){
+    public void rememberRecipe(Recipe<?> rl, RecipeCachedType type){
         knownValidRecipes.put(rl, type);
     }
 
@@ -137,7 +126,7 @@ public class IngredientFilterItemStack extends FilterItemStack.ListFilterItemSta
      */
     public boolean testIngredients(Level world, NonNullList<ItemStack> itemStacks, NonNullList<FluidStack> fluidStacks) {
         int result=0;
-        int total = getUniqueFilterItems().size();
+        int total = (int)getUniqueFilterItems().count();
 
         for (ItemStack stack : itemStacks) {
             CreatIF.LOGGER.debug("Checking list item "+ stack);

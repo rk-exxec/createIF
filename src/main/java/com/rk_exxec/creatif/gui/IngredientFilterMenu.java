@@ -16,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
@@ -178,7 +179,11 @@ public class IngredientFilterMenu extends MenuBase<ItemStack> implements ICleara
 
         IngredientStack insert = IngredientStack.EMPTY;
         if (!held.isEmpty()) {
-            if (clickType == ClickType.PICKUP && dragType == 1
+            boolean rightClick = (clickType == ClickType.PICKUP && dragType == 1)
+                || (clickType == ClickType.QUICK_CRAFT
+                    && AbstractContainerMenu.getQuickcraftType(dragType) == 1
+                    && AbstractContainerMenu.getQuickcraftHeader(dragType) == 1);
+            if (rightClick
                 && GenericItemEmptying.canItemBeEmptied(player.level(), held)) {
                 FluidStack fluid = GenericItemEmptying.emptyItem(player.level(), held.copy(), true).getFirst();
                 insert = IngredientStack.of(fluid);

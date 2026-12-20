@@ -4,26 +4,26 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import com.rk_exxec.creatif.gui.IngredientStack;
-import com.simibubi.create.foundation.fluid.FluidIngredient;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.FluidUtil;
+import net.neoforged.neoforge.fluids.FluidUtil;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 
 public class IngredientStackCheck implements Predicate<IngredientStack>{
     private final List<Ingredient> ingredients;
-    private final List<FluidIngredient> fluids;
+    private final List<SizedFluidIngredient> fluids;
     private final boolean rawFluid;
 
-    public IngredientStackCheck(List<Ingredient> ingr, List<FluidIngredient> fld, boolean rawFluid){
+    public IngredientStackCheck(List<Ingredient> ingr, List<SizedFluidIngredient> fld, boolean rawFluid){
         ingredients = ingr;
         fluids = fld;
         this.rawFluid = rawFluid;
     }
 
-    public IngredientStackCheck(NonNullList<Ingredient> ingr, NonNullList<FluidIngredient> fld, boolean rawFluid){
+    public IngredientStackCheck(NonNullList<Ingredient> ingr, NonNullList<SizedFluidIngredient> fld, boolean rawFluid){
         ingredients = ingr;
         fluids = fld;
         this.rawFluid = rawFluid;
